@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Integration Calculator</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f5f7fb;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container {
+            background-color: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            padding: 25px;
+            width: 100%;
+            max-width: 800px;
+            box-sizing: border-box;
+        }
+
+        h1 {
+            margin-top: 0;
+            font-size: 24px;
+            color: #1a1a1a;
+            text-align: center;
+        }
+
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px;
+            margin-bottom: 25px;
+            background: #f8fafc;
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .input-group label {
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 5px;
+            color: #4a5568;
+        }
+
+        .input-group input, .input-group select {
+            padding: 8px 12px;
+            font-size: 16px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .input-group input:focus, .input-group select:focus {
+            border-color: #3b82f6;
+        }
+
+        .result-box {
+            text-align: center;
+            font-size: 20px;
+            font-weight: bold;
+            padding: 15px;
+            background-color: #eff6ff;
+            color: #1e40af;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            border: 1px solid #bfdbfe;
+        }
+
+        .canvas-container {
+            position: relative;
+            width: 100%;
+            height: 400px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Simple Definite Integration Calculator</h1>
+    
+    <div class="controls">
+        <div class="input-group">
+            <label for="functionSelect">Function f(x):</label>
+            <select id="functionSelect">
+                <option value="x*x">x²</option>
+                <option value="x*x*x">x³</option>
+                <option value="Math.sin(x)">sin(x)</option>
+                <option value="Math.cos(x)">cos(x)</option>
+                <option value="Math.exp(x)">e^x</option>
+                <option value="2*x + 3">2x + 3</option>
+            </select>
+        </div>
+        
+        <div class="input-group">
+            <label for="lowerBound">Lower Bound (a):</label>
+            <input type="number" id="lowerBound" value="0" step="0.1">
+        </div>
+        
+        <div class="input-group">
+            <label for="upperBound">Upper Bound (b):</label>
+            <input type="number" id="upperBound" value="2" step="0.1">
+        </div>
+    </div>
+
+    <div class="result-box" id="resultDisplay">
+        Area (∫ f(x) dx) = Calculating...
+    </div>
+
+    <div class="canvas-container">
+        <canvas id="integrationChart"></canvas>
+    </div>
+</div>
+
+<script>
+    // Get HTML elements
+    const functionSelect = document.getElementById('functionSelect');
+    const lowerBoundInput = document.getElementById('lowerBound');
+    const upperBoundInput = document.getElementById('upperBound');
+    const resultDisplay = document.getElementById('resultDisplay');
+    const ctx = document.getElementById('integrationChart').getContext('2d');
+
+    let chart;
+
+    // Helper to evaluate selected function safely
+    function evaluateFunction(expr, x) {
+        // Safe evaluation mapping strings to JS Math methods
+        if (expr === "x*x") return x * x;
+        if (expr === "x*x*x") return x * x * x;
+        if (expr === "Math.sin(x)") return Math.sin(x);
+        if (expr === "Math.cos(x)") return Math.cos(x);
+        if (expr === "Math.exp(x)") return Math.exp(x);
+        if (expr === "2*x + 3") return 2 * x + 3;
+        return 0;
+    }
+
+    // Numerical Integration using Trapezoidal Rule
+    function calculateIntegral(expr, a, b, intervals = 1000) {
+        const h = (b - a) / intervals;
+        let sum = 0.5 * (evaluateFunction(expr, a) + evaluateFunction(expr, b));
+        
+        for (let i = 1; i < intervals; i++) {
+            let x = a + i * h;
+            sum += evaluateFunction(expr, x);
+        }
+        
+        return sum * h;
+    }
+
+    function updateChartAndCalculations() {
+        const expr = functionSelect.value;
+        const a = parseFloat(lowerBoundInput.value);
+        const b = parseFloat(upperBoundInput.value);
+
+        // Calculate result
+        const integralValue = calculateIntegral(expr, a, b);
+        resultDisplay.innerText = `Area (∫ f(x) dx from ${a} to ${b}) = ${integralValue.toFixed(4)}`;
+
+        // Dynamic Graph Ranges based on bounds
+        const padding = Math.max(2, Math.abs(b - a) * 0.5);
+        const graphMinX = Math.min(a, b) - padding;
+        const graphMaxX = Math.max(a, b) + padding;
+        const steps = 200;
+        const stepSize = (graphMaxX - graphMinX) / steps;
+
+        const mainLineData = [];
+        const shadedAreaData = [];
+
+        for (let i = 0; i <= steps; i++) {
+            let x = graphMinX + i * stepSize;
+            let y = evaluateFunction(expr, x);
+            
+            mainLineData.push({ x: x, y: y });
+
+            // Check if x falls within the integration interval [a, b]
+            const minBound = Math.min(a, b);
+            const maxBound = Math.max(a, b);
+            if (x >= minBound && x <= maxBound) {
+                shadedAreaData.push({ x: x, y: y });
+            }
+        }
+
+        // Destroy old chart instance if it exists to avoid overlaps
+        if (chart) {
+            chart.destroy();
+        }
+
+        // Initialize/Render Chart.js configuration
+        chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                datasets: [
+                    {
+                        label: 'f(x)',
+                        data: mainLineData,
+                        borderColor: '#2563eb',
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        fill: false,
+                        tension: 0.1
+                    },
+                    {
+                        label: 'Integrated Area',
+                        data: shadedAreaData,
+                        backgroundColor: 'rgba(59, 130, 246, 0.3)', // Desmos-like transparency shading
+                        borderColor: 'transparent',
+                        pointRadius: 0,
+                        fill: 'origin', // Shards area down to the y=0 x-axis line
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        type: 'linear',
+                        position: 'bottom',
+                        title: { display: true, text: 'x' },
+                        grid: { color: '#e2e8f0' }
+                    },
+                    y: {
+                        type: 'linear',
+                        title: { display: true, text: 'y' },
+                        grid: { color: '#e2e8f0' }
+                    }
+                },
+                plugins: {
+                    legend: { display: false } // Hide legends for cleaner UI
+                }
+            }
+        });
+    }
+
+    // Attach real-time interactive listeners
+    functionSelect.addEventListener('change', updateChartAndCalculations);
+    lowerBoundInput.addEventListener('input', updateChartAndCalculations);
+    upperBoundInput.addEventListener('input', updateChartAndCalculations);
+
+    // Initial load call
+    updateChartAndCalculations();
+</script>
+
+</body>
+</html>
